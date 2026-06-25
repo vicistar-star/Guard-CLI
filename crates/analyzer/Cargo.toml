@@ -11,3 +11,4 @@ syn.workspace = true
 serde.workspace = true
 walkdir.workspace = true
 thiserror.workspace = true
+toml.workspace = true

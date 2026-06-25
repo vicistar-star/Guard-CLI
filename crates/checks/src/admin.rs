@@ -31,7 +31,36 @@ const SENSITIVE_NAMES: &[&str] = &[
 
 /// `pub` methods whose name matches a sensitive admin pattern and whose body never calls
 /// `require_auth` or `require_auth_for_args` (any receiver).
-pub struct UnprotectedAdminCheck;
+///
+/// The built-in [`SENSITIVE_NAMES`] list can be extended at runtime by passing
+/// extra names via [`UnprotectedAdminCheck::with_extra_names`].
+pub struct UnprotectedAdminCheck {
+    extra_names: Vec<String>,
+}
+
+impl UnprotectedAdminCheck {
+    pub fn new() -> Self {
+        UnprotectedAdminCheck {
+            extra_names: Vec::new(),
+        }
+    }
+
+    /// Merge additional function names into the sensitive-name list for this instance.
+    pub fn with_extra_names(mut self, names: Vec<String>) -> Self {
+        self.extra_names = names;
+        self
+    }
+
+    fn is_sensitive_name(&self, name: &str) -> bool {
+        SENSITIVE_NAMES.contains(&name) || self.extra_names.iter().any(|n| n == name)
+    }
+}
+
+impl Default for UnprotectedAdminCheck {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl Check for UnprotectedAdminCheck {
     fn name(&self) -> &str {
@@ -45,7 +74,7 @@ impl Check for UnprotectedAdminCheck {
                 continue;
             }
             let name = method.sig.ident.to_string();
-            if !SENSITIVE_NAMES.contains(&name.as_str()) {
+            if !self.is_sensitive_name(&name) {
                 continue;
             }
             if body_has_auth_gate(&method.block) {
@@ -142,7 +171,7 @@ impl C {
 }
 "#,
         )?;
-        let hits = UnprotectedAdminCheck.run(&file, "");
+        let hits = UnprotectedAdminCheck::new().run(&file, "");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].severity, Severity::High);
         assert_eq!(hits[0].function_name, "set_owner");
@@ -166,7 +195,7 @@ impl C {
 }
 "#,
         )?;
-        let hits = UnprotectedAdminCheck.run(&file, "");
+        let hits = UnprotectedAdminCheck::new().run(&file, "");
         assert!(hits.is_empty());
         Ok(())
     }
@@ -187,7 +216,7 @@ impl C {
 }
 "#,
         )?;
-        let hits = UnprotectedAdminCheck.run(&file, "");
+        let hits = UnprotectedAdminCheck::new().run(&file, "");
         assert!(hits.is_empty());
         Ok(())
     }
@@ -208,7 +237,7 @@ impl C {
 }
 "#,
         )?;
-        let hits = UnprotectedAdminCheck.run(&file, "");
+        let hits = UnprotectedAdminCheck::new().run(&file, "");
         assert!(hits.is_empty());
         Ok(())
     }
@@ -229,7 +258,7 @@ impl C {
 }
 "#,
         )?;
-        let hits = UnprotectedAdminCheck.run(&file, "");
+        let hits = UnprotectedAdminCheck::new().run(&file, "");
         assert!(hits.is_empty());
         Ok(())
     }

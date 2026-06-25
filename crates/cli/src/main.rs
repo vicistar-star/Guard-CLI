@@ -85,21 +85,42 @@ fn print_pretty(findings: &[Finding], root_label: String) {
         findings.len().to_string().yellow().bold()
     );
 
-    for (i, f) in findings.iter().enumerate() {
-        let sev = match f.severity {
-            Severity::High => "HIGH".red().bold(),
-            Severity::Medium => "MEDIUM".yellow().bold(),
-            Severity::Low => "LOW".white(),
-        };
+    let mut by_file: std::collections::BTreeMap<&str, Vec<&Finding>> =
+        std::collections::BTreeMap::new();
+    for f in findings {
+        by_file.entry(&f.file_path).or_default().push(f);
+    }
+    let mut global_idx = 0;
+
+    for (file_path, file_findings) in &by_file {
         println!(
-            "  {}  {}  {}  {}",
-            format!("[{}]", i + 1).dimmed(),
-            sev,
-            format!("{}:{}", f.file_path, f.line).bright_white(),
-            f.check_name.cyan()
+            "  {} ({} {})",
+            file_path.bright_white(),
+            file_findings.len(),
+            if file_findings.len() == 1 {
+                "finding"
+            } else {
+                "findings"
+            }
         );
-        println!("         {} `{}`", "function:".dimmed(), f.function_name);
-        println!("         {}", f.description);
-        println!();
+
+        for f in file_findings {
+            global_idx += 1;
+            let sev = match f.severity {
+                Severity::High => "HIGH".red().bold(),
+                Severity::Medium => "MEDIUM".yellow().bold(),
+                Severity::Low => "LOW".white(),
+            };
+            println!(
+                "    {}  {}  {}  {}",
+                format!("[{}]", global_idx).dimmed(),
+                sev,
+                format!("line {}", f.line).bright_white(),
+                f.check_name.cyan()
+            );
+            println!("           {} `{}`", "function:".dimmed(), f.function_name);
+            println!("           {}", f.description);
+            println!();
+        }
     }
 }

@@ -93,3 +93,66 @@ Names like `set_owner` strongly suggest privilege; without any auth call the sca
 - `Symbol::new` with a `const` or macro-expanded literal may still be flagged if it is not a `syn::Lit::Str`.
 
 **Fixture:** `test-contracts/storage-vulnerable/`, `test-contracts/storage-safe/`
+
+---
+
+## `public-constructor` (High)
+
+**Status:** Phase 3
+
+**What it detects**
+
+Public functions in `#[contractimpl]` blocks named `initialize`, `init`, `setup`, or `bootstrap` that write to instance storage without first checking whether the contract has already been initialised. A proper guard checks `env.storage().instance().has(&key)` before writing.
+
+**Why it matters**
+
+A constructor that can be called by anyone after deploy allows an attacker to overwrite the stored owner/admin, effectively taking control of the contract.
+
+**Limitations**
+
+- Only recognises `instance().has(…)` anywhere in the body as a guard; it does not verify the guard is reached before every write.
+- Only flags the four common names listed above.
+
+---
+
+## `large-data-in-instance-storage` (Low)
+
+**Status:** Phase 3
+
+**What it detects**
+
+Calls to `env.storage().instance().set(…)` where the value argument's source text contains `Vec`, `Map`, `vec`, or `map` — hinting at a large collection being stored in instance storage.
+
+**Why it matters**
+
+Instance storage is deserialised on every contract invocation. Storing large vectors or maps there makes every call expensive. Prefer `env.storage().persistent()` or `env.storage().temporary()` for collections.
+
+**Limitations**
+
+- Heuristic based on type-name mentions in the source; may miss indirect uses or flag false positives.
+- Does not evaluate the actual size of the data.
+
+---
+
+## Configuration: `soroban-guard.toml`
+
+**Status:** Phase 3
+
+You can extend the behaviour of configurable checks by placing a `soroban-guard.toml` file in the scan root directory.
+
+### Fields
+
+| Field | Type | Applies to | Description |
+|-------|------|------------|-------------|
+| `extra_sensitive_names` | `string[]` | `unprotected-admin` | Additional function names (snake_case) treated as privileged admin entrypoints. Merged with the built-in `SENSITIVE_NAMES` list. |
+
+### Example
+
+```toml
+# soroban-guard.toml
+extra_sensitive_names = [
+    "set_controller",
+    "update_params",
+    "set_paused",
+]
+```

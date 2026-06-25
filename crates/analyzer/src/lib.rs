@@ -3,7 +3,7 @@
 //! Each [`Check`](soroban_guard_checks::Check) runs independently on the same parsed file;
 //! findings are concatenated with **no shared mutable state** between checks.
 
-use soroban_guard_checks::{default_checks, Finding};
+use soroban_guard_checks::{default_checks, Config, Finding};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 use walkdir::WalkDir;
@@ -14,12 +14,30 @@ pub enum ScanError {
     Io(#[from] std::io::Error),
     #[error("Failed to parse {path}: {message}")]
     Parse { path: PathBuf, message: String },
+    #[error("Failed to parse config: {0}")]
+    ConfigParse(String),
+}
+
+fn load_config(root: &Path) -> Result<Option<Config>, ScanError> {
+    let config_path = root.join("soroban-guard.toml");
+    if !config_path.exists() {
+        return Ok(None);
+    }
+    let content =
+        std::fs::read_to_string(&config_path).map_err(|e| ScanError::Io(e))?;
+    toml::from_str(&content)
+        .map(Some)
+        .map_err(|e| ScanError::ConfigParse(e.to_string()))
 }
 
 /// Recursively scan `.rs` files under `root` and aggregate findings from every check.
+///
+/// If `soroban-guard.toml` exists in `root`, its settings are loaded and merged into any
+/// configurable checks (e.g. [`UnprotectedAdminCheck`](soroban_guard_checks::UnprotectedAdminCheck)).
 pub fn scan_directory(root: &Path) -> Result<Vec<Finding>, ScanError> {
     let root = root.canonicalize()?;
-    let checks = default_checks();
+    let config = load_config(&root)?;
+    let checks = default_checks(config.as_ref());
     let mut findings = Vec::new();
 
     for entry in WalkDir::new(&root).into_iter().filter_map(|e| e.ok()) {
